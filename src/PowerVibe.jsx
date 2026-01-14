@@ -9,6 +9,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 // - Grouped Accessories in Full List modal with "Most used on set" highlight
 // ==============================================
 
+// Power Vibe v0.5 – Saved Rigs v1
 // ---- Device presets (cameras & accessories)
 const PRESETS = {
   cameras: [
@@ -1032,6 +1033,7 @@ export default function PowerVibe() {
   const isLoadingRigRef = useRef(false);
   const didAutoLoadRef = useRef(false);
   const [showRigs, setShowRigs] = useState(false);
+  const hasActiveRig = Boolean(rigStore.activeRigId);
 
   useEffect(() => {
     if (isLoadingRigRef.current) return;
@@ -1479,7 +1481,17 @@ export default function PowerVibe() {
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => upsertRig({ asNew: false })}
+                onClick={() => {
+                  if (!hasActiveRig) {
+                    const name = window.prompt(
+                      "No active rig. Save as new?",
+                      suggestRigName(getPersistableInputs())
+                    );
+                    if (name != null) upsertRig({ asNew: true, nameOverride: name });
+                  } else {
+                    upsertRig({ asNew: false });
+                  }
+                }}
                 className="px-3 py-2 rounded-xl border text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
               >
                 Save
@@ -2322,7 +2334,20 @@ Always verify on set.`}
               </div>
 
               <div style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <button type="button" onClick={() => upsertRig({ asNew: false })}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!hasActiveRig) {
+                      const name = window.prompt(
+                        "No active rig. Save as new?",
+                        suggestRigName(getPersistableInputs())
+                      );
+                      if (name != null) upsertRig({ asNew: true, nameOverride: name });
+                    } else {
+                      upsertRig({ asNew: false });
+                    }
+                  }}
+                >
                   Save
                 </button>
                 <button
