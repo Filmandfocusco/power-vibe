@@ -1034,6 +1034,7 @@ export default function PowerVibe() {
   const [showRigs, setShowRigs] = useState(false);
 
   useEffect(() => {
+    if (isLoadingRigRef.current) return;
     // Auto-set voltage only when it clearly matches the selected source
     if (powerSource === "block-26" || powerSource === "onboard-26") {
       if (String(batteryV).trim() === "" || Number(batteryV) < 20) setBatteryV("26");
