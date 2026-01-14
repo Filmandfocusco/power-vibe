@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 
 // ==============================================
 // Power Vibe — On-set power calculator (React)
@@ -9,6 +9,7 @@ import React, { useEffect, useMemo, useState } from "react";
 // - Grouped Accessories in Full List modal with "Most used on set" highlight
 // ==============================================
 
+// Power Vibe v0.5 – Saved Rigs v1
 // ---- Device presets (cameras & accessories)
 const PRESETS = {
   cameras: [
@@ -454,6 +455,39 @@ const PRESETS = {
     { name: "Freefly Movi Pro (System)", watts: 50, brand: "Freefly", category: "Other" },
   ],
 };
+
+const RIGS_STORAGE_KEY = "powerVibe.rigs.v1";
+const RIGS_VERSION = 1;
+const MAX_RIGS = 30;
+
+function safeJsonParse(str, fallback) {
+  try {
+    const v = JSON.parse(str);
+    return v ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function loadRigStore() {
+  const fallback = { version: RIGS_VERSION, activeRigId: null, rigs: [] };
+  if (typeof window === "undefined") return fallback;
+
+  const raw = window.localStorage.getItem(RIGS_STORAGE_KEY);
+  const parsed = raw ? safeJsonParse(raw, fallback) : fallback;
+
+  if (!parsed || parsed.version !== RIGS_VERSION || !Array.isArray(parsed.rigs)) return fallback;
+  return parsed;
+}
+
+function saveRigStore(store) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(RIGS_STORAGE_KEY, JSON.stringify(store));
+}
+
+function makeRigId() {
+  return `rig_${Math.random().toString(36).slice(2, 9)}${Date.now().toString(36)}`;
+}
 
 // ---- Battery presets (common packs)
 const BATTERY_PRESETS = [
@@ -995,8 +1029,14 @@ export default function PowerVibe() {
     const first14v = BATTERY_PRESETS.find((b) => (b.volts ?? 14.4) < 20);
     return first14v?.label || "";
   });
+  const [rigStore, setRigStore] = useState(() => loadRigStore());
+  const isLoadingRigRef = useRef(false);
+  const didAutoLoadRef = useRef(false);
+  const [showRigs, setShowRigs] = useState(false);
+  const hasActiveRig = Boolean(rigStore.activeRigId);
 
   useEffect(() => {
+    if (isLoadingRigRef.current) return;
     // Auto-set voltage only when it clearly matches the selected source
     if (powerSource === "block-26" || powerSource === "onboard-26") {
       if (String(batteryV).trim() === "" || Number(batteryV) < 20) setBatteryV("26");
@@ -1007,6 +1047,7 @@ export default function PowerVibe() {
   }, [powerSource]);
 
   useEffect(() => {
+    if (isLoadingRigRef.current) return;
     const ps = POWER_SYSTEMS.find((system) => system.id === powerSystem);
     if (!ps || ps.id === "none") return;
 
@@ -1029,6 +1070,23 @@ export default function PowerVibe() {
     if (ps.id === "ronin2-tb50") setPowerSource("ronin2");
     if (ps.id === "steadicam") setPowerSource("steadicam");
   }, [powerSystem]);
+
+  useEffect(() => {
+    if (didAutoLoadRef.current) return;
+    didAutoLoadRef.current = true;
+
+    const store = loadRigStore();
+    setRigStore(store);
+
+    if (store.activeRigId) {
+      const rig = store.rigs.find((item) => item.id === store.activeRigId);
+      if (rig?.inputs) applyPersistedInputs(rig.inputs);
+    }
+  }, []);
+
+  useEffect(() => {
+    saveRigStore(rigStore);
+  }, [rigStore]);
 
   // iOS-friendly picker state
   const isIOS =
@@ -1094,6 +1152,155 @@ export default function PowerVibe() {
   }, [totalCurrentA, powerSourceObj]);
 
   // Actions
+  function getPersistableInputs() {
+    return {
+      powerSystem,
+      powerSource,
+      loadMode,
+      batteryWh,
+      batteryV,
+      batteryAh,
+      batteryPreset,
+      deratePct,
+      devices,
+      accessoryCategory,
+      steadiCount,
+      steadiBatteryLabel,
+    };
+  }
+  function applyPersistedInputs(inputs) {
+    isLoadingRigRef.current = true;
+
+    if (typeof setShowSteadiPreset === "function") setShowSteadiPreset(false);
+    if (typeof setShowCamList === "function") setShowCamList(false);
+    if (typeof setShowAccList === "function") setShowAccList(false);
+
+    if (inputs.powerSystem != null) setPowerSystem(inputs.powerSystem);
+
+    if (inputs.steadiCount != null) setSteadiCount(inputs.steadiCount);
+    if (inputs.steadiBatteryLabel != null) setSteadiBatteryLabel(inputs.steadiBatteryLabel);
+
+    if (inputs.powerSource != null) setPowerSource(inputs.powerSource);
+    if (inputs.loadMode != null) setLoadMode(inputs.loadMode);
+
+    if (inputs.batteryWh != null) setBatteryWh(inputs.batteryWh);
+    if (inputs.batteryV != null) setBatteryV(inputs.batteryV);
+    if (inputs.batteryAh != null) setBatteryAh(inputs.batteryAh);
+    if (inputs.batteryPreset != null) setBatteryPreset(inputs.batteryPreset);
+    if (inputs.deratePct != null) setDeratePct(inputs.deratePct);
+
+    if (Array.isArray(inputs.devices)) setDevices(inputs.devices);
+    if (inputs.accessoryCategory != null) setAccessoryCategory(inputs.accessoryCategory);
+
+    setTimeout(() => {
+      isLoadingRigRef.current = false;
+    }, 0);
+  }
+  function inferRigTag(inputs) {
+    if (inputs.powerSystem === "ronin2-tb50") return "ronin2";
+    if (inputs.powerSystem === "steadicam") return "steadicam";
+    return "none";
+  }
+  function suggestRigName(inputs) {
+    if (inputs.powerSystem === "ronin2-tb50") return "Ronin 2 • 2×TB50";
+    if (inputs.powerSystem === "steadicam") {
+      const count = inputs.steadiCount ? `${inputs.steadiCount} batts` : "Steadi";
+      const label = inputs.steadiBatteryLabel ? ` • ${inputs.steadiBatteryLabel}` : "";
+      return `Steadicam • ${count}${label}`;
+    }
+    return "Camera rig";
+  }
+  function upsertRig({ asNew = false, nameOverride } = {}) {
+    const inputs = getPersistableInputs();
+    const now = Date.now();
+
+    setRigStore((prev) => {
+      const next = { ...prev, rigs: [...prev.rigs] };
+
+      const canUpdateExisting =
+        !asNew &&
+        next.activeRigId &&
+        next.rigs.some((rig) => rig.id === next.activeRigId);
+
+      if (canUpdateExisting) {
+        next.rigs = next.rigs.map((rig) => {
+          if (rig.id !== next.activeRigId) return rig;
+          return {
+            ...rig,
+            name: (nameOverride ?? rig.name).trim() || rig.name,
+            updatedAt: now,
+            tags: [inferRigTag(inputs)],
+            inputs,
+          };
+        });
+        return next;
+      }
+
+      const id = makeRigId();
+      const name = (nameOverride ?? suggestRigName(inputs)).trim() || "Untitled rig";
+
+      const newRig = {
+        id,
+        name,
+        createdAt: now,
+        updatedAt: now,
+        tags: [inferRigTag(inputs)],
+        inputs,
+      };
+
+      next.rigs.unshift(newRig);
+      next.activeRigId = id;
+
+      if (next.rigs.length > MAX_RIGS) next.rigs = next.rigs.slice(0, MAX_RIGS);
+      return next;
+    });
+  }
+  function loadRig(id) {
+    const rig = rigStore.rigs.find((item) => item.id === id);
+    if (!rig?.inputs) return;
+
+    applyPersistedInputs(rig.inputs);
+    setRigStore((prev) => ({ ...prev, activeRigId: id }));
+  }
+  function renameRig(id, newName) {
+    const name = (newName ?? "").trim();
+    if (!name) return;
+
+    setRigStore((prev) => ({
+      ...prev,
+      rigs: prev.rigs.map((rig) =>
+        rig.id === id ? { ...rig, name, updatedAt: Date.now() } : rig
+      ),
+    }));
+  }
+  function duplicateRig(id) {
+    const rig = rigStore.rigs.find((item) => item.id === id);
+    if (!rig) return;
+
+    const now = Date.now();
+    const copy = {
+      ...rig,
+      id: makeRigId(),
+      name: `${rig.name} (copy)`,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    setRigStore((prev) => {
+      const next = { ...prev, rigs: [copy, ...prev.rigs], activeRigId: copy.id };
+      if (next.rigs.length > MAX_RIGS) next.rigs = next.rigs.slice(0, MAX_RIGS);
+      return next;
+    });
+  }
+  function deleteRig(id) {
+    setRigStore((prev) => {
+      const nextRigs = prev.rigs.filter((rig) => rig.id !== id);
+      const deletingActive = prev.activeRigId === id;
+      const nextActive = deletingActive ? (nextRigs[0]?.id ?? null) : prev.activeRigId;
+
+      return { ...prev, rigs: nextRigs, activeRigId: nextActive };
+    });
+  }
   function syncPowerSourceFromBattery(presetVolts, presetType) {
     if (!presetVolts) return;
 
@@ -1271,6 +1478,44 @@ export default function PowerVibe() {
                 results depend on sled wiring/distro.
               </div>
             )}
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (!hasActiveRig) {
+                    const name = window.prompt(
+                      "No active rig. Save as new?",
+                      suggestRigName(getPersistableInputs())
+                    );
+                    if (name != null) upsertRig({ asNew: true, nameOverride: name });
+                  } else {
+                    upsertRig({ asNew: false });
+                  }
+                }}
+                className="px-3 py-2 rounded-xl border text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+              >
+                Save
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const inputs = getPersistableInputs();
+                  const suggested = suggestRigName(inputs);
+                  const name = window.prompt("Save rig as…", suggested);
+                  if (name != null) upsertRig({ asNew: true, nameOverride: name });
+                }}
+                className="px-3 py-2 rounded-xl border text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+              >
+                Save as new…
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowRigs(true)}
+                className="px-3 py-2 rounded-xl bg-neutral-900 text-white hover:opacity-90 dark:bg-white dark:text-black text-sm font-medium shadow-sm"
+              >
+                Rigs ({rigStore.rigs.length})
+              </button>
+            </div>
           </div>
           {/* Camera dropdown */}
           <div>
@@ -2042,6 +2287,143 @@ Always verify on set.`}
                     ))}
                   </div>
                 ))}
+              </div>
+            </div>
+          </div>
+        )}
+        {showRigs && (
+          <div
+            style={{
+              position: "fixed",
+              inset: 0,
+              background: "rgba(0,0,0,0.5)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: 16,
+              zIndex: 9999,
+            }}
+            onClick={() => setShowRigs(false)}
+          >
+            <div
+              style={{
+                width: "min(520px, 100%)",
+                background: "white",
+                borderRadius: 12,
+                padding: 16,
+                maxHeight: "70vh",
+                overflow: "auto",
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  gap: 12,
+                  alignItems: "center",
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 700 }}>Power Vibe</div>
+                  <div style={{ fontSize: 12, opacity: 0.7 }}>Saved rigs</div>
+                </div>
+                <button type="button" onClick={() => setShowRigs(false)}>
+                  Close
+                </button>
+              </div>
+
+              <div style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!hasActiveRig) {
+                      const name = window.prompt(
+                        "No active rig. Save as new?",
+                        suggestRigName(getPersistableInputs())
+                      );
+                      if (name != null) upsertRig({ asNew: true, nameOverride: name });
+                    } else {
+                      upsertRig({ asNew: false });
+                    }
+                  }}
+                >
+                  Save
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const suggested = suggestRigName(getPersistableInputs());
+                    const name = window.prompt("Save rig as…", suggested);
+                    if (name != null) upsertRig({ asNew: true, nameOverride: name });
+                  }}
+                >
+                  Save as new…
+                </button>
+              </div>
+
+              <div style={{ marginTop: 16, display: "grid", gap: 8 }}>
+                {rigStore.rigs.length === 0 ? (
+                  <div style={{ opacity: 0.7, fontSize: 14 }}>
+                    No saved rigs yet. Hit <b>Save as new…</b> to create one.
+                  </div>
+                ) : (
+                  rigStore.rigs.map((rig) => (
+                    <div
+                      key={rig.id}
+                      style={{
+                        border: "1px solid rgba(0,0,0,0.1)",
+                        borderRadius: 10,
+                        padding: 10,
+                        display: "flex",
+                        justifyContent: "space-between",
+                        gap: 10,
+                        alignItems: "center",
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          loadRig(rig.id);
+                          setShowRigs(false);
+                        }}
+                        style={{
+                          textAlign: "left",
+                          background: "transparent",
+                          border: "none",
+                          padding: 0,
+                          flex: 1,
+                          cursor: "pointer",
+                        }}
+                      >
+                        <div style={{ fontWeight: 600 }}>
+                          {rig.name} {rig.id === rigStore.activeRigId ? "• (active)" : ""}
+                        </div>
+                        <div style={{ fontSize: 12, opacity: 0.7 }}>
+                          {rig.tags?.[0] ?? "rig"} • Updated{" "}
+                          {new Date(rig.updatedAt).toLocaleDateString()}
+                        </div>
+                      </button>
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const name = window.prompt("Rename rig", rig.name);
+                            if (name != null) renameRig(rig.id, name);
+                          }}
+                        >
+                          Rename
+                        </button>
+                        <button type="button" onClick={() => duplicateRig(rig.id)}>
+                          Dup
+                        </button>
+                        <button type="button" onClick={() => deleteRig(rig.id)}>
+                          Del
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           </div>
