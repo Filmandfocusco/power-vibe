@@ -1168,6 +1168,125 @@ export default function PowerVibe() {
       steadiBatteryLabel,
     };
   }
+  function formatHours(hoursFloat) {
+    const h = Number(hoursFloat);
+    if (!Number.isFinite(h) || h <= 0) return "—";
+    const totalMins = Math.round(h * 60);
+    const hh = Math.floor(totalMins / 60);
+    const mm = totalMins % 60;
+    if (hh <= 0) return `${mm}m`;
+    return `${hh}h ${String(mm).padStart(2, "0")}m`;
+  }
+  function round0(x) {
+    const n = Number(x);
+    return Number.isFinite(n) ? Math.round(n) : null;
+  }
+  function round1(x) {
+    const n = Number(x);
+    return Number.isFinite(n) ? Math.round(n * 10) / 10 : null;
+  }
+  function getActiveRigName() {
+    const id = rigStore?.activeRigId;
+    const rig = id ? rigStore?.rigs?.find((r) => r.id === id) : null;
+    return rig?.name || null;
+  }
+  function labelPowerSystem(ps) {
+    if (ps === "ronin2-tb50") return "Ronin 2 (TB50)";
+    if (ps === "steadicam") return "Steadicam";
+    if (ps === "none") return "Standard";
+    return ps || "—";
+  }
+  function labelBatterySummary(inputs) {
+    if (inputs?.powerSystem === "steadicam" && inputs?.steadiCount && inputs?.steadiBatteryLabel) {
+      return `${inputs.steadiCount} × ${inputs.steadiBatteryLabel}`;
+    }
+
+    if (inputs?.batteryPreset) return inputs.batteryPreset;
+
+    const wh = inputs?.batteryWh ? `${inputs.batteryWh}Wh` : null;
+    const v = inputs?.batteryV ? `${inputs.batteryV}V` : null;
+
+    if (wh && v) return `${wh} @ ${v}`;
+    return wh || v || "—";
+  }
+  function getRuntimeWhLabel(inputs) {
+    const whUsed =
+      typeof computedWh !== "undefined" &&
+      Number.isFinite(Number(computedWh)) &&
+      Number(computedWh) > 0
+        ? Math.round(Number(computedWh))
+        : inputs?.batteryWh
+          ? Math.round(Number(inputs.batteryWh))
+          : null;
+
+    return whUsed ? `${whUsed}Wh usable` : null;
+  }
+  function formatDevicesSummary(devicesArr) {
+    if (!Array.isArray(devicesArr) || devicesArr.length === 0) return "—";
+    const names = devicesArr.map((d) => (d?.name || "").trim()).filter(Boolean);
+
+    if (names.length === 0) return "—";
+    const first = names.slice(0, 6).join(", ");
+    const more = names.length > 6 ? ` +${names.length - 6} more` : "";
+    return `${first}${more}`;
+  }
+  function buildShareSummaryText() {
+    const inputs = getPersistableInputs();
+    const rigName = getActiveRigName();
+
+    const runtime = formatHours(hours);
+    const watts = round0(totalWatts);
+    const vBus = round1(systemV);
+
+    const lines = [];
+
+    lines.push(`Power Vibe${rigName ? ` — ${rigName}` : ""}`);
+
+    lines.push(
+      `System: ${labelPowerSystem(inputs.powerSystem)} • Source: ${inputs.powerSource || "—"}`
+    );
+
+    const batteryBits = [labelBatterySummary(inputs)];
+    const usableWh = getRuntimeWhLabel(inputs);
+    if (usableWh) batteryBits.push(usableWh);
+    if (inputs.deratePct) batteryBits.push(`Derate ${inputs.deratePct}%`);
+    lines.push(`Battery: ${batteryBits.join(" • ")}`);
+
+    lines.push(`Mode: ${inputs.loadMode || "—"}`);
+    lines.push(
+      `Total draw: ${watts != null ? `${watts}W` : "—"} • Bus: ${vBus != null ? `${vBus}V` : "—"}`
+    );
+    lines.push(`Estimated runtime: ${runtime}`);
+    lines.push(`Devices: ${formatDevicesSummary(inputs.devices)}`);
+
+    if (warning && String(warning).trim()) {
+      lines.push("");
+      lines.push(`⚠️ ${String(warning).trim()}`);
+    }
+
+    lines.push("");
+    lines.push("—");
+    lines.push("Generated with Power Vibe");
+
+    return lines.join("\n");
+  }
+  async function copyTextToClipboard(text) {
+    if (navigator?.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.left = "-9999px";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return ok;
+  }
   function applyPersistedInputs(inputs) {
     isLoadingRigRef.current = true;
 
@@ -1514,6 +1633,25 @@ export default function PowerVibe() {
                 className="px-3 py-2 rounded-xl bg-neutral-900 text-white hover:opacity-90 dark:bg-white dark:text-black text-sm font-medium shadow-sm"
               >
                 Rigs ({rigStore.rigs.length})
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const text = buildShareSummaryText();
+                  try {
+                    const ok = await copyTextToClipboard(text);
+                    window.alert(
+                      ok
+                        ? "Summary copied to clipboard."
+                        : "Couldn’t copy automatically — use the preview to copy."
+                    );
+                  } catch {
+                    window.alert("Copy failed — use the preview to copy.");
+                  }
+                }}
+                className="px-3 py-2 rounded-xl border text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+              >
+                Copy summary
               </button>
             </div>
           </div>
@@ -2361,6 +2499,22 @@ Always verify on set.`}
                   Save as new…
                 </button>
               </div>
+
+              <details style={{ marginTop: 12 }}>
+                <summary style={{ cursor: "pointer" }}>Preview share text</summary>
+                <pre
+                  style={{
+                    whiteSpace: "pre-wrap",
+                    fontSize: 12,
+                    padding: 10,
+                    background: "rgba(0,0,0,0.05)",
+                    borderRadius: 8,
+                    marginTop: 8,
+                  }}
+                >
+                  {buildShareSummaryText()}
+                </pre>
+              </details>
 
               <div style={{ marginTop: 16, display: "grid", gap: 8 }}>
                 {rigStore.rigs.length === 0 ? (
