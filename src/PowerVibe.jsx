@@ -1041,7 +1041,35 @@ export default function PowerVibe() {
   const isLoadingRigRef = useRef(false);
   const didAutoLoadRef = useRef(false);
   const [showRigs, setShowRigs] = useState(false);
+  const [showQuickStart, setShowQuickStart] = useState(false);
   const hasActiveRig = Boolean(rigStore.activeRigId);
+
+  useEffect(() => {
+    if (!showQuickStart) return;
+    const onDown = (event) => {
+      if (!event.target.closest?.("[data-quickstart]")) setShowQuickStart(false);
+    };
+    window.addEventListener("mousedown", onDown);
+    return () => window.removeEventListener("mousedown", onDown);
+  }, [showQuickStart]);
+
+  useEffect(() => {
+    if (!showRigs) return;
+
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") setShowRigs(false);
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [showRigs]);
 
   useEffect(() => {
     if (isLoadingRigRef.current) return;
@@ -1608,29 +1636,54 @@ export default function PowerVibe() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
           {/* Build presets */}
           <div className="mb-4 md:col-span-2">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-sm font-medium">Build presets</div>
-                <div className="text-xs text-neutral-600 dark:text-neutral-400">
-                  Quick start — sets the power system and adds gimbal overhead.
+            <div className="relative flex items-center justify-between gap-2">
+              <div className="text-sm">
+                <div className="font-semibold">Quick start</div>
+                <div className="text-neutral-600 dark:text-neutral-400">
+                  Presets that set the power system and add overhead.
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="relative" data-quickstart>
                 <button
                   type="button"
-                  onClick={applyRonin2Preset}
-                  className="px-4 py-2 rounded-xl bg-neutral-900 text-white hover:opacity-90 dark:bg-white dark:text-black text-sm font-medium shadow-sm"
+                  onClick={() => setShowQuickStart((value) => !value)}
+                  className="px-3 py-2 rounded-xl bg-neutral-900 text-white hover:opacity-90 dark:bg-white dark:text-black text-sm font-medium shadow-sm"
                 >
-                  Ronin 2 build
+                  Quick start ▾
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setShowSteadiPreset(true)}
-                  className="px-4 py-2 rounded-xl border hover:bg-neutral-100 dark:hover:bg-neutral-800 text-sm font-medium"
-                >
-                  Steadicam build
-                </button>
+
+                {showQuickStart && (
+                  <div className="absolute right-0 mt-2 w-56 rounded-xl border bg-white shadow-lg dark:bg-neutral-900 dark:border-neutral-800 overflow-hidden z-50">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowQuickStart(false);
+                        applyRonin2Preset();
+                      }}
+                      className="w-full text-left px-4 py-3 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                    >
+                      Ronin 2 build
+                      <div className="text-xs text-neutral-500 dark:text-neutral-400">
+                        TB50 + gimbal overhead
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowQuickStart(false);
+                        setShowSteadiPreset(true);
+                      }}
+                      className="w-full text-left px-4 py-3 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                    >
+                      Steadicam build
+                      <div className="text-xs text-neutral-500 dark:text-neutral-400">
+                        Multi-battery (sequential)
+                      </div>
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1649,59 +1702,14 @@ export default function PowerVibe() {
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  if (!hasActiveRig) {
-                    const name = window.prompt(
-                      "No active rig. Save as new?",
-                      suggestRigName(getPersistableInputs())
-                    );
-                    if (name != null) upsertRig({ asNew: true, nameOverride: name });
-                  } else {
-                    upsertRig({ asNew: false });
-                  }
-                }}
-                className="px-3 py-2 rounded-xl border text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
-              >
-                Save
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const inputs = getPersistableInputs();
-                  const suggested = suggestRigName(inputs);
-                  const name = window.prompt("Save rig as…", suggested);
-                  if (name != null) upsertRig({ asNew: true, nameOverride: name });
-                }}
-                className="px-3 py-2 rounded-xl border text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
-              >
-                Save as new…
-              </button>
-              <button
-                type="button"
                 onClick={() => setShowRigs(true)}
                 className="px-3 py-2 rounded-xl bg-neutral-900 text-white hover:opacity-90 dark:bg-white dark:text-black text-sm font-medium shadow-sm"
               >
                 Rigs ({rigStore.rigs.length})
               </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  const text = buildShareSummaryText();
-                  try {
-                    const ok = await copyTextToClipboard(text);
-                    window.alert(
-                      ok
-                        ? "Summary copied to clipboard."
-                        : "Couldn’t copy automatically — use the preview to copy."
-                    );
-                  } catch {
-                    window.alert("Copy failed — use the preview to copy.");
-                  }
-                }}
-                className="px-3 py-2 rounded-xl border text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
-              >
-                Copy summary
-              </button>
+              <div className="text-xs text-neutral-600 dark:text-neutral-400">
+                Save, duplicate, copy summary inside Rigs.
+              </div>
             </div>
           </div>
           {/* Camera dropdown */}
@@ -2478,152 +2486,177 @@ Always verify on set.`}
         )}
         {showRigs && (
           <div
-            style={{
-              position: "fixed",
-              inset: 0,
-              background: "rgba(0,0,0,0.5)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: 16,
-              zIndex: 9999,
-            }}
+            className="fixed inset-0 z-[9999] bg-black/50 flex items-center justify-center p-4"
             onClick={() => setShowRigs(false)}
+            role="dialog"
+            aria-modal="true"
           >
             <div
-              style={{
-                width: "min(520px, 100%)",
-                background: "white",
-                borderRadius: 12,
-                padding: 16,
-                maxHeight: "70vh",
-                overflow: "auto",
-              }}
+              className="w-full max-w-[520px] rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 shadow-xl max-h-[70vh] overflow-auto"
               onClick={(e) => e.stopPropagation()}
             >
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  gap: 12,
-                  alignItems: "center",
-                }}
-              >
-                <div>
-                  <div style={{ fontWeight: 700 }}>Power Vibe</div>
-                  <div style={{ fontSize: 12, opacity: 0.7 }}>Saved rigs</div>
+              <div className="sticky top-0 z-10 bg-white/90 dark:bg-neutral-900/90 backdrop-blur border-b border-neutral-200 dark:border-neutral-800 px-4 py-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="font-semibold text-base">Saved rigs</div>
+                    <div className="text-xs text-neutral-600 dark:text-neutral-400">
+                      Load, save, duplicate, and share summaries
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowRigs(false)}
+                    className="px-3 py-2 rounded-xl border text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                  >
+                    Close
+                  </button>
                 </div>
-                <button type="button" onClick={() => setShowRigs(false)}>
-                  Close
-                </button>
-              </div>
 
-              <div style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!hasActiveRig) {
-                      const name = window.prompt(
-                        "No active rig. Save as new?",
-                        suggestRigName(getPersistableInputs())
-                      );
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!hasActiveRig) {
+                        const name = window.prompt(
+                          "No active rig. Save as new?",
+                          suggestRigName(getPersistableInputs())
+                        );
+                        if (name != null) upsertRig({ asNew: true, nameOverride: name });
+                      } else {
+                        upsertRig({ asNew: false });
+                      }
+                    }}
+                    className="px-3 py-2 rounded-xl border text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const inputs = getPersistableInputs();
+                      const suggested = suggestRigName(inputs);
+                      const name = window.prompt("Save rig as…", suggested);
                       if (name != null) upsertRig({ asNew: true, nameOverride: name });
-                    } else {
-                      upsertRig({ asNew: false });
-                    }
-                  }}
-                >
-                  Save
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const suggested = suggestRigName(getPersistableInputs());
-                    const name = window.prompt("Save rig as…", suggested);
-                    if (name != null) upsertRig({ asNew: true, nameOverride: name });
-                  }}
-                >
-                  Save as new…
-                </button>
+                    }}
+                    className="px-3 py-2 rounded-xl border text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                  >
+                    Save as new…
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const text = buildShareSummaryText();
+                      try {
+                        const ok = await copyTextToClipboard(text);
+                        window.alert(
+                          ok
+                            ? "Summary copied to clipboard."
+                            : "Couldn’t copy automatically — use the preview to copy."
+                        );
+                      } catch {
+                        window.alert("Copy failed — use the preview to copy.");
+                      }
+                    }}
+                    className="px-3 py-2 rounded-xl border text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                  >
+                    Copy summary
+                  </button>
+                </div>
               </div>
 
-              <details style={{ marginTop: 12 }}>
-                <summary style={{ cursor: "pointer" }}>Preview share text</summary>
-                <pre
-                  style={{
-                    whiteSpace: "pre-wrap",
-                    fontSize: 12,
-                    padding: 10,
-                    background: "rgba(0,0,0,0.05)",
-                    borderRadius: 8,
-                    marginTop: 8,
-                  }}
-                >
-                  {buildShareSummaryText()}
-                </pre>
-              </details>
+              <div className="p-4">
+                <details className="mt-1 rounded-xl border border-neutral-200 dark:border-neutral-800 overflow-hidden">
+                  <summary className="cursor-pointer select-none text-sm px-3 py-2 hover:bg-neutral-50 dark:hover:bg-neutral-800 flex items-center justify-between">
+                    <span className="font-medium">Preview share text</span>
+                    <span className="text-xs text-neutral-500 dark:text-neutral-400">
+                      (tap to expand)
+                    </span>
+                  </summary>
+                  <div className="px-3 pb-3">
+                    <pre className="whitespace-pre-wrap text-xs p-3 bg-neutral-100 dark:bg-neutral-800 rounded-xl mt-2 border border-neutral-200 dark:border-neutral-700">
+                      {buildShareSummaryText()}
+                    </pre>
+                  </div>
+                </details>
 
-              <div style={{ marginTop: 16, display: "grid", gap: 8 }}>
                 {rigStore.rigs.length === 0 ? (
-                  <div style={{ opacity: 0.7, fontSize: 14 }}>
+                  <div className="mt-4 text-sm text-neutral-600 dark:text-neutral-400">
                     No saved rigs yet. Hit <b>Save as new…</b> to create one.
                   </div>
                 ) : (
-                  rigStore.rigs.map((rig) => (
-                    <div
-                      key={rig.id}
-                      style={{
-                        border: "1px solid rgba(0,0,0,0.1)",
-                        borderRadius: 10,
-                        padding: 10,
-                        display: "flex",
-                        justifyContent: "space-between",
-                        gap: 10,
-                        alignItems: "center",
-                      }}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          loadRig(rig.id);
-                          setShowRigs(false);
-                        }}
-                        style={{
-                          textAlign: "left",
-                          background: "transparent",
-                          border: "none",
-                          padding: 0,
-                          flex: 1,
-                          cursor: "pointer",
-                        }}
-                      >
-                        <div style={{ fontWeight: 600 }}>
-                          {rig.name} {rig.id === rigStore.activeRigId ? "• (active)" : ""}
-                        </div>
-                        <div style={{ fontSize: 12, opacity: 0.7 }}>
-                          {rig.tags?.[0] ?? "rig"} • Updated{" "}
-                          {new Date(rig.updatedAt).toLocaleDateString()}
-                        </div>
-                      </button>
-                      <div style={{ display: "flex", gap: 6 }}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const name = window.prompt("Rename rig", rig.name);
-                            if (name != null) renameRig(rig.id, name);
-                          }}
+                  <div className="mt-4 grid gap-2">
+                    {rigStore.rigs.map((rig) => {
+                      const isActive = rig.id === rigStore.activeRigId;
+
+                      return (
+                        <div
+                          key={rig.id}
+                          className={[
+                            "rounded-xl border p-3 flex items-center justify-between gap-3 transition-colors",
+                            isActive
+                              ? "border-neutral-900/20 bg-neutral-50 dark:border-white/20 dark:bg-neutral-800/50"
+                              : "border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900",
+                          ].join(" ")}
                         >
-                          Rename
-                        </button>
-                        <button type="button" onClick={() => duplicateRig(rig.id)}>
-                          Dup
-                        </button>
-                        <button type="button" onClick={() => deleteRig(rig.id)}>
-                          Del
-                        </button>
-                      </div>
-                    </div>
-                  ))
+                          <button
+                            type="button"
+                            onClick={() => {
+                              loadRig(rig.id);
+                              setShowRigs(false);
+                            }}
+                            className="text-left flex-1 rounded-lg -m-1 p-1 hover:bg-neutral-100/70 dark:hover:bg-neutral-800/70 transition-colors"
+                          >
+                            <div className="flex items-center gap-2">
+                              <div className="font-semibold">{rig.name}</div>
+
+                              {isActive && (
+                                <span className="text-[11px] px-2 py-0.5 rounded-full bg-neutral-900 text-white dark:bg-white dark:text-black">
+                                  Active
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="text-xs text-neutral-600 dark:text-neutral-400 mt-1">
+                              {(rig.tags?.[0] ?? "rig")} • Updated{" "}
+                              {new Date(rig.updatedAt).toLocaleDateString()}
+                            </div>
+                          </button>
+
+                          <div className="flex gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const name = window.prompt("Rename rig", rig.name);
+                                if (name != null) renameRig(rig.id, name);
+                              }}
+                              className="px-2 py-1 rounded-lg border text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                            >
+                              Rename
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => duplicateRig(rig.id)}
+                              className="px-2 py-1 rounded-lg border text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                            >
+                              Dup
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const ok = window.confirm(`Delete rig "${rig.name}"?`);
+                                if (ok) deleteRig(rig.id);
+                              }}
+                              className="px-2 py-1 rounded-lg border text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                            >
+                              Del
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 )}
               </div>
             </div>
