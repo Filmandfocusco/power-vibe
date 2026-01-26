@@ -1017,6 +1017,8 @@ export default function PowerVibe() {
 
   // Devices state
   const [devices, setDevices] = useState([]);
+  const [lastAddedDeviceId, setLastAddedDeviceId] = useState(null);
+  const lastAddedTimerRef = useRef(null);
 
   // Battery state
   const [batteryWh, setBatteryWh] = useState("98");
@@ -1093,6 +1095,23 @@ export default function PowerVibe() {
   useEffect(() => {
     saveRigStore(rigStore);
   }, [rigStore]);
+
+  useEffect(() => {
+    return () => {
+      if (lastAddedTimerRef.current) clearTimeout(lastAddedTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!lastAddedDeviceId) return;
+
+    requestAnimationFrame(() => {
+      const el = document.querySelector(`[data-device-id="${lastAddedDeviceId}"]`);
+      if (el && typeof el.scrollIntoView === "function") {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    });
+  }, [lastAddedDeviceId, devices]);
 
   // iOS-friendly picker state
   const isIOS =
@@ -1435,39 +1454,46 @@ export default function PowerVibe() {
     if (is26) setPowerSource(type === "onboard" ? "onboard-26" : "block-26");
     else setPowerSource(type === "block" ? "block-14" : "onboard");
   }
+  function pingAddedDevice(id) {
+    setLastAddedDeviceId(id);
+
+    if (lastAddedTimerRef.current) clearTimeout(lastAddedTimerRef.current);
+    lastAddedTimerRef.current = setTimeout(() => {
+      setLastAddedDeviceId(null);
+      lastAddedTimerRef.current = null;
+    }, 900);
+  }
   function addDevice(name, watts) {
-    setDevices((prev) => [...prev, { id: uid(), name, watts }]);
+    const newDevice = { id: uid(), name, watts };
+    setDevices((prev) => [...prev, newDevice]);
+    pingAddedDevice(newDevice.id);
   }
   function addCamera(preset) {
-    setDevices((prev) => [
-      ...prev,
-      {
-        id: uid(),
-        name: preset.name,
-        watts_standby: preset.watts_standby,
-        watts_strained: preset.watts_strained,
-        kind: "camera",
-      },
-    ]);
+    const newDevice = {
+      id: uid(),
+      name: preset.name,
+      watts_standby: preset.watts_standby,
+      watts_strained: preset.watts_strained,
+      kind: "camera",
+    };
+    setDevices((prev) => [...prev, newDevice]);
+    pingAddedDevice(newDevice.id);
   }
   function applyRonin2Preset() {
     // Set the multi-battery power system
     setPowerSystem("ronin2-tb50");
 
     // Add Ronin overhead once (avoid duplicates)
-    setDevices((prev) => {
-      const roninName = "DJI Ronin 2 (Gimbal + power distro overhead)";
-      if (prev.some((d) => d.name === roninName)) return prev;
-      return [
-        ...prev,
-        {
-          id: uid(),
-          name: roninName,
-          watts: 60,
-          brand: "DJI",
-        },
-      ];
-    });
+    const roninName = "DJI Ronin 2 (Gimbal + power distro overhead)";
+    if (devices.some((d) => d.name === roninName)) return;
+    const newDevice = {
+      id: uid(),
+      name: roninName,
+      watts: 60,
+      brand: "DJI",
+    };
+    setDevices((prev) => [...prev, newDevice]);
+    pingAddedDevice(newDevice.id);
   }
   function applySteadicamPreset() {
     setPowerSystem("steadicam");
@@ -1531,6 +1557,23 @@ export default function PowerVibe() {
 
   return (
     <div className="min-h-screen w-full bg-neutral-50 text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100 p-4 sm:p-6">
+      <style>{`
+        .pv-added {
+          animation: pvFlash 900ms ease-out;
+        }
+
+        @keyframes pvFlash {
+          0% {
+            background: rgba(255, 230, 120, 0.85);
+          }
+          40% {
+            background: rgba(255, 230, 120, 0.45);
+          }
+          100% {
+            background: transparent;
+          }
+        }
+      `}</style>
       <div className="max-w-5xl mx-auto">
         {/* Header */}
         <header className="sticky top-0 z-10 -mx-4 sm:mx-0 px-4 sm:px-0 py-3 mb-4 sm:mb-6 backdrop-blur supports-[backdrop-filter]:bg-white/60 dark:supports-[backdrop-filter]:bg-neutral-900/50">
@@ -1772,13 +1815,14 @@ export default function PowerVibe() {
             return (
               <div
                 key={d.id}
+                data-device-id={d.id}
                 className={`grid grid-cols-12 items-center gap-3 px-4 py-3 border-t dark:border-neutral-800 ${
                   d.kind === "camera"
                     ? loadMode === "strained"
                       ? "bg-amber-50/70 dark:bg-amber-900/20"
                       : "bg-emerald-50/50 dark:bg-emerald-900/15"
                     : ""
-                }`}
+                } ${d.id === lastAddedDeviceId ? "pv-added" : ""}`}
               >
                 <input
                   value={d.name}
@@ -1838,10 +1882,7 @@ export default function PowerVibe() {
             <button
               className="px-3 py-2 rounded-xl bg-black text-white hover:opacity-90 dark:bg-white dark:text-black"
               onClick={() =>
-                setDevices((prev) => [
-                  ...prev,
-                  { id: uid(), name: "Custom Device", watts: "" },
-                ])
+                addDevice("Custom Device", "")
               }
             >
               ＋ Add device
