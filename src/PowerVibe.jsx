@@ -1041,6 +1041,7 @@ export default function PowerVibe() {
   const isLoadingRigRef = useRef(false);
   const didAutoLoadRef = useRef(false);
   const [showRigs, setShowRigs] = useState(false);
+  const [openRigMenuId, setOpenRigMenuId] = useState(null);
   const [showQuickStart, setShowQuickStart] = useState(false);
   const hasActiveRig = Boolean(rigStore.activeRigId);
 
@@ -1052,6 +1053,17 @@ export default function PowerVibe() {
     window.addEventListener("mousedown", onDown);
     return () => window.removeEventListener("mousedown", onDown);
   }, [showQuickStart]);
+
+  useEffect(() => {
+    if (!openRigMenuId) return;
+
+    const onDown = (event) => {
+      if (!event.target.closest?.("[data-rig-menu]")) setOpenRigMenuId(null);
+    };
+
+    window.addEventListener("mousedown", onDown);
+    return () => window.removeEventListener("mousedown", onDown);
+  }, [openRigMenuId]);
 
   useEffect(() => {
     if (!showRigs) return;
@@ -2601,6 +2613,7 @@ Always verify on set.`}
                           <button
                             type="button"
                             onClick={() => {
+                              setOpenRigMenuId(null);
                               loadRig(rig.id);
                               setShowRigs(false);
                             }}
@@ -2622,36 +2635,65 @@ Always verify on set.`}
                             </div>
                           </button>
 
-                          <div className="flex gap-2 shrink-0">
+                          <div className="relative shrink-0" data-rig-menu>
                             <button
                               type="button"
-                              onClick={() => {
-                                const name = window.prompt("Rename rig", rig.name);
-                                if (name != null) renameRig(rig.id, name);
-                              }}
-                              className="px-2 py-1 rounded-lg border text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                              onClick={() =>
+                                setOpenRigMenuId((cur) =>
+                                  cur === rig.id ? null : rig.id
+                                )
+                              }
+                              className="px-2 py-1 rounded-lg border text-sm opacity-70 hover:opacity-100 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                              aria-label="Rig actions"
                             >
-                              Rename
+                              •••
                             </button>
 
-                            <button
-                              type="button"
-                              onClick={() => duplicateRig(rig.id)}
-                              className="px-2 py-1 rounded-lg border text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                            >
-                              Dup
-                            </button>
+                            {openRigMenuId === rig.id && (
+                              <div className="absolute right-0 mt-2 w-40 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 shadow-lg overflow-hidden z-50">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenRigMenuId(null);
+                                    const name = window.prompt(
+                                      "Rename rig",
+                                      rig.name
+                                    );
+                                    if (name != null) renameRig(rig.id, name);
+                                  }}
+                                  className="w-full text-left px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                                >
+                                  Rename
+                                </button>
 
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const ok = window.confirm(`Delete rig "${rig.name}"?`);
-                                if (ok) deleteRig(rig.id);
-                              }}
-                              className="px-2 py-1 rounded-lg border text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                            >
-                              Del
-                            </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenRigMenuId(null);
+                                    duplicateRig(rig.id);
+                                  }}
+                                  className="w-full text-left px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                                >
+                                  Duplicate
+                                </button>
+
+                                <div className="h-px bg-neutral-200 dark:bg-neutral-800" />
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenRigMenuId(null);
+                                    const ok = window.confirm(
+                                      `Delete rig "${rig.name}"?`
+                                    );
+                                    if (ok) deleteRig(rig.id);
+                                  }}
+                                  className="w-full text-left px-3 py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                            )}
                           </div>
                         </div>
                       );
