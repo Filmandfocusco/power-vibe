@@ -14,7 +14,13 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 const PRESETS = {
   cameras: [
     { name: "ARRI Alexa 35", watts_standby: 85, watts_strained: 135 },
-    { name: "ARRI Alexa Mini LF", watts_standby: 85, watts_strained: 95 },
+    {
+      id: "arri-alexa-mini-lf",
+      name: "ARRI Alexa Mini LF",
+      kind: "camera",
+      watts_standby: 65,
+      watts_strained: 80,
+    },
     { name: "ARRI Alexa Mini", watts_standby: 80, watts_strained: 90 },
     { name: "Sony Venice 2", watts_standby: 65, watts_strained: 85 },
     { name: "Sony FX9", watts_standby: 35, watts_strained: 55 },
