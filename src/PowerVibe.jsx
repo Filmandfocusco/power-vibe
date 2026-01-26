@@ -2565,73 +2565,99 @@ Always verify on set.`}
               </div>
 
               <div className="p-4">
-                <details className="mt-2">
-                  <summary className="cursor-pointer text-sm">
-                    Preview share text
+                <details className="mt-1 rounded-xl border border-neutral-200 dark:border-neutral-800 overflow-hidden">
+                  <summary className="cursor-pointer select-none text-sm px-3 py-2 hover:bg-neutral-50 dark:hover:bg-neutral-800 flex items-center justify-between">
+                    <span className="font-medium">Preview share text</span>
+                    <span className="text-xs text-neutral-500 dark:text-neutral-400">
+                      (tap to expand)
+                    </span>
                   </summary>
-                  <pre className="whitespace-pre-wrap text-xs p-3 bg-neutral-100 dark:bg-neutral-800 rounded-xl mt-2">
-                    {buildShareSummaryText()}
-                  </pre>
+                  <div className="px-3 pb-3">
+                    <pre className="whitespace-pre-wrap text-xs p-3 bg-neutral-100 dark:bg-neutral-800 rounded-xl mt-2 border border-neutral-200 dark:border-neutral-700">
+                      {buildShareSummaryText()}
+                    </pre>
+                  </div>
                 </details>
 
-                <div className="mt-4 grid gap-2">
-                  {rigStore.rigs.length === 0 ? (
-                    <div className="text-sm text-neutral-600 dark:text-neutral-400">
-                      No saved rigs yet. Hit <b>Save as new…</b> to create one.
-                    </div>
-                  ) : (
-                    rigStore.rigs.map((rig) => (
-                      <div
-                        key={rig.id}
-                        className="border border-neutral-200 dark:border-neutral-800 rounded-xl p-3 flex items-center justify-between gap-3"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            loadRig(rig.id);
-                            setShowRigs(false);
-                          }}
-                          className="text-left flex-1"
+                {rigStore.rigs.length === 0 ? (
+                  <div className="mt-4 text-sm text-neutral-600 dark:text-neutral-400">
+                    No saved rigs yet. Hit <b>Save as new…</b> to create one.
+                  </div>
+                ) : (
+                  <div className="mt-4 grid gap-2">
+                    {rigStore.rigs.map((rig) => {
+                      const isActive = rig.id === rigStore.activeRigId;
+
+                      return (
+                        <div
+                          key={rig.id}
+                          className={[
+                            "rounded-xl border p-3 flex items-center justify-between gap-3 transition-colors",
+                            isActive
+                              ? "border-neutral-900/20 bg-neutral-50 dark:border-white/20 dark:bg-neutral-800/50"
+                              : "border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900",
+                          ].join(" ")}
                         >
-                          <div className="font-semibold">
-                            {rig.name}{" "}
-                            {rig.id === rigStore.activeRigId ? "• (active)" : ""}
-                          </div>
-                          <div className="text-xs text-neutral-600 dark:text-neutral-400">
-                            {rig.tags?.[0] ?? "rig"} • Updated{" "}
-                            {new Date(rig.updatedAt).toLocaleDateString()}
-                          </div>
-                        </button>
-                        <div className="flex gap-2">
                           <button
                             type="button"
                             onClick={() => {
-                              const name = window.prompt("Rename rig", rig.name);
-                              if (name != null) renameRig(rig.id, name);
+                              loadRig(rig.id);
+                              setShowRigs(false);
                             }}
-                            className="px-2 py-1 rounded-lg border text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                            className="text-left flex-1 rounded-lg -m-1 p-1 hover:bg-neutral-100/70 dark:hover:bg-neutral-800/70 transition-colors"
                           >
-                            Rename
+                            <div className="flex items-center gap-2">
+                              <div className="font-semibold">{rig.name}</div>
+
+                              {isActive && (
+                                <span className="text-[11px] px-2 py-0.5 rounded-full bg-neutral-900 text-white dark:bg-white dark:text-black">
+                                  Active
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="text-xs text-neutral-600 dark:text-neutral-400 mt-1">
+                              {(rig.tags?.[0] ?? "rig")} • Updated{" "}
+                              {new Date(rig.updatedAt).toLocaleDateString()}
+                            </div>
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => duplicateRig(rig.id)}
-                            className="px-2 py-1 rounded-lg border text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                          >
-                            Dup
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => deleteRig(rig.id)}
-                            className="px-2 py-1 rounded-lg border text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                          >
-                            Del
-                          </button>
+
+                          <div className="flex gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const name = window.prompt("Rename rig", rig.name);
+                                if (name != null) renameRig(rig.id, name);
+                              }}
+                              className="px-2 py-1 rounded-lg border text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                            >
+                              Rename
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => duplicateRig(rig.id)}
+                              className="px-2 py-1 rounded-lg border text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                            >
+                              Dup
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const ok = window.confirm(`Delete rig "${rig.name}"?`);
+                                if (ok) deleteRig(rig.id);
+                              }}
+                              className="px-2 py-1 rounded-lg border text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                            >
+                              Del
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                    ))
-                  )}
-                </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           </div>
